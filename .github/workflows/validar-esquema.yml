@@ -1,0 +1,75 @@
+name: Validar esquema MySQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  construir-esquema:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      MYSQL: mysql -uroot --default-character-set=utf8mb4
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ejecutar helper docker exec (conexión local al contenedor)
+        run: echo "container=${{ job.services.mysql.id }}" >> "$GITHUB_ENV"
+
+      - name: 01 - Esquema y datos
+        run: docker exec -i -e MYSQL_PWD=root ${{ env.container }} sh -c 'mysql -uroot --default-character-set=utf8mb4' < 01_Esquema_y_Datos.sql
+
+      - name: 02 - Consultas avanzadas
+        run: docker exec -i -e MYSQL_PWD=root ${{ env.container }} sh -c 'mysql -uroot --default-character-set=utf8mb4' < 02_Consultas_Avanzadas.sql
+
+      - name: 03 - Funciones
+        run: docker exec -i -e MYSQL_PWD=root ${{ env.container }} sh -c 'mysql -uroot --default-character-set=utf8mb4' < 03_Funciones.sql
+
+      - name: 04 - Seguridad
+        run: docker exec -i -e MYSQL_PWD=root ${{ env.container }} sh -c 'mysql -uroot --default-character-set=utf8mb4' < 04_Seguridad.sql
+
+      - name: 05 - Triggers
+        run: docker exec -i -e MYSQL_PWD=root ${{ env.container }} sh -c 'mysql -uroot --default-character-set=utf8mb4' < 05_Triggers.sql
+
+      - name: 06 - Eventos
+        run: docker exec -i -e MYSQL_PWD=root ${{ env.container }} sh -c 'mysql -uroot --default-character-set=utf8mb4' < 06_Eventos.sql
+
+      - name: 07 - Procedimientos almacenados
+        run: docker exec -i -e MYSQL_PWD=root ${{ env.container }} sh -c 'mysql -uroot --default-character-set=utf8mb4' < 07_Procedimientos_Almacenados.sql
+
+      - name: Verificación del esquema
+        run: |
+          docker exec -i -e MYSQL_PWD=root ${{ env.container }} sh -c 'mysql -uroot' -e "
+            SELECT COUNT(*) AS tablas FROM information_schema.tables WHERE table_schema='ecommerce';
+            SELECT COUNT(*) AS funciones FROM information_schema.routines WHERE routine_schema='ecommerce' AND routine_type='FUNCTION';
+            SELECT COUNT(*) AS procedimientos FROM information_schema.routines WHERE routine_schema='ecommerce' AND routine_type='PROCEDURE';
+            SELECT COUNT(*) AS triggers_ FROM information_schema.triggers WHERE trigger_schema='ecommerce';
+            SELECT COUNT(*) AS eventos FROM information_schema.events WHERE event_schema='ecommerce';
+            SELECT COUNT(*) AS vistas FROM information_schema.views WHERE table_schema='ecommerce';
+            SELECT COUNT(*) AS roles_creados FROM mysql.user WHERE User IN ('Administrador_Sistema','Gerente_Marketing','Analista_Datos','Empleado_Inventario','Atencion_Cliente','Auditor_Financiero','Visitante');
+          "
+
+      - name: Pruebas de humo
+        run: |
+          docker exec -i -e MYSQL_PWD=root ${{ env.container }} sh -c 'mysql -uroot --default-character-set=utf8mb4' -e "
+            USE ecommerce;
+            SELECT fn_CalcularTotalVenta(1) AS total_venta_1, fn_DeterminarEstadoLealtad(1) AS lealtad_1;
+            CALL sp_ObtenerDashboardAdmin();
+            CALL sp_RealizarNuevaVenta(1, 1, '[{\"id_producto\": 3, \"cantidad\": 1}, {\"id_producto\": 6, \"cantidad\": 2}]');
+            SELECT id_venta, total FROM ventas ORDER BY id_venta DESC LIMIT 1;
+            SELECT stock FROM productos WHERE id_producto IN (3, 6);
+            SELECT * FROM log_cambios_estado ORDER BY id_log DESC LIMIT 1;
+          "

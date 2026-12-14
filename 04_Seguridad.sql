@@ -107,7 +107,7 @@ CREATE USER 'auditor_user'@'localhost' IDENTIFIED BY 'Auditoria#24x';
 GRANT 'Auditor_Financiero' TO 'auditor_user'@'localhost';
 SET DEFAULT ROLE 'Auditor_Financiero' TO 'auditor_user'@'localhost';
 
-DROP USER IF EXISTS 'visitante_user'@'localhost';
+DROP USER IF EXISTS 'visitante_user'@'%';
 CREATE USER 'visitante_user'@'%' IDENTIFIED BY 'Visitante#24x';
 GRANT 'Visitante' TO 'visitante_user'@'%';
 SET DEFAULT ROLE 'Visitante' TO 'visitante_user'@'%';

@@ -30,12 +30,25 @@ BEGIN
 
     SET v_id_venta = LAST_INSERT_ID();
 
-    INSERT INTO detalle_ventas (id_venta, id_producto, cantidad, precio_unitario_congelado)
-    SELECT v_id_venta, jt.id_producto, jt.cantidad, p.precio
+    CREATE TEMPORARY TABLE IF NOT EXISTS tmp_venta_detalles (
+        id_producto INT,
+        cantidad INT,
+        precio DECIMAL(12,2)
+    );
+    DELETE FROM tmp_venta_detalles;
+
+    INSERT INTO tmp_venta_detalles (id_producto, cantidad, precio)
+    SELECT jt.id_producto, jt.cantidad, p.precio
       FROM JSON_TABLE(p_detalles, '$[*]'
            COLUMNS (id_producto INT PATH '$.id_producto',
                     cantidad    INT PATH '$.cantidad')) jt
       JOIN productos p ON p.id_producto = jt.id_producto;
+
+    INSERT INTO detalle_ventas (id_venta, id_producto, cantidad, precio_unitario_congelado)
+    SELECT v_id_venta, id_producto, cantidad, precio
+      FROM tmp_venta_detalles;
+
+    DROP TEMPORARY TABLE tmp_venta_detalles;
 
     UPDATE carritos c
        SET c.procesado = 1
